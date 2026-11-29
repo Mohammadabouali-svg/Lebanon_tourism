@@ -63,6 +63,8 @@ make migrate                    # run new migrations
 make fresh                      # wipe DB, re-migrate, re-seed demo data
 make artisan c="route:list --path=api"
 make artisan c="make:migration add_x_to_y"
+make screenshots                # rebuild docs/screenshots (showcase DB, Playwright; D27)
+make showcase / make showcase-off   # point the app at the showcase DB and back
 ```
 
 Dev containers (`compose.yaml`): `php`, `queue`, `nginx`, `frontend`, `db`,
@@ -413,7 +415,7 @@ browser redirect → card data never touches our server.
 
 | Need | Read |
 |---|---|
-| Why a choice was made | `docs/decisions.md` (D1–D26) |
+| Why a choice was made | `docs/decisions.md` (D1–D27) |
 | Setup / troubleshooting | `docs/01-getting-started.md` |
 | Request path, folder map | `docs/02-architecture.md` |
 | Sessions, CSRF, roles, policies | `docs/03-authentication.md` |
@@ -425,6 +427,7 @@ browser redirect → card data never touches our server.
 | Production | `docs/09-deployment.md` |
 | Planned work | `docs/10-exercises.md` |
 | What each finished exercise did | `docs/exercises/` (one `.md` per exercise; add one when an exercise lands) |
+| README screenshots, showcase data | `docs/screenshots/README.md`, `tools/readme-shots/`, `ShowcaseSeeder` (D27) |
 
 ## 11. Current work: the exercises (`docs/10-exercises.md`)
 
@@ -526,6 +529,7 @@ the machine you are on: they are fallbacks, not requirements.
 | `make npm c="run build"` | `docker compose exec -T frontend npm run build` |
 | `make npm c="run lint"` | `docker compose exec -T frontend npm run lint` |
 | SQL shell | `docker compose exec -T db psql -U lebanon_tourism -d lebanon_tourism` |
+| `make showcase` / `make showcase-off` | `sh tools/readme-shots/showcase.sh` / `docker compose up -d php queue` then `docker compose restart nginx` |
 
 - In Git Bash, prefix commands that pass container paths with
   `MSYS_NO_PATHCONV=1`, or MSYS rewrites them into Windows paths.

@@ -857,3 +857,88 @@ top-level navigation (D22).
   the command:* an external call per expiry and a new failure mode.
 - *A "cancel payment" button:* a new endpoint that must expire the session
   before releasing spots; left as a follow-up.
+
+---
+
+## D27. README screenshots: generated from a showcase database
+
+**Context.** The README should show every feature with real screenshots.
+The demo data (DemoSeeder) is made for development and tests: no tour
+photos, one-line descriptions, four bookings all dated today (so every
+chart has one bar), a draft titled "(draft)". Screenshots taken by hand go
+stale after the first UI change and cannot be checked by anyone else. The
+app's font is `system-ui`; the frontend must not gain dependencies.
+
+**Decision.**
+- **A separate `ShowcaseSeeder`**, never called by `DatabaseSeeder`, so
+  `make fresh`, the tests and the demo accounts are unchanged. It builds on
+  Catalog + Demo data: it rewrites the ten demo tours through
+  `TourService::update()` (photo, text) instead of adding duplicates, and
+  adds 13 tours, 4 operators, 30 travelers and a year of history.
+- **Only through the services**, like DemoSeeder: tours, departures,
+  bookings, cancellations, reviews, wallet credits, approvals, suspensions
+  and moderation run through `TourService`, `DepartureService`,
+  `BookingService` (fake gateway), `ReviewService` and `AdminUserService`.
+  Tour and review data pass the same Form Request rules as the forms.
+- **History with a moved clock:** each event runs under
+  `Carbon::setTestNow()` at the moment it "happened". All events are planned
+  first, then run in time order from a priority queue, so ids and
+  timestamps agree (every list in the app is ordered by id). One fixed
+  random seed makes the result repeatable.
+- **A throwaway database** `lebanon_tourism_showcase`, selected by a compose
+  override (`tools/readme-shots/compose.showcase.yaml`: `DB_DATABASE`,
+  `PAYMENT_GATEWAY=fake` as environment variables, which win over
+  `backend/.env`). The seeder refuses any other database.
+- **Capture and compose with Playwright** in its own Docker image
+  (`tools/readme-shots/`), outside `frontend/`. It joins the `frontend`
+  container's network namespace, so the browser opens
+  `http://localhost:5173`, the origin Sanctum treats as stateful, and logs
+  in through the real form. Final images are rendered from one HTML/CSS
+  template in the brand colours and encoded as WebP by Chromium itself.
+- **Inter instead of the system font** in the capture image (fontconfig
+  maps `system-ui` to it): the Linux fallback has no medium weight, and the
+  macOS and Windows fonts may not be redistributed.
+- **Screen recordings as storyboards:** four short flows (`record.mjs`) are
+  driven step by step; each frame is a real screenshot (pointer moving,
+  typing, page loaded) with its own duration, joined by ffmpeg (installed
+  in the capture image) into looping **animated WebP**. Only the waiting
+  is cut. They run after the screenshots, because their flows change data.
+- **Photos from Wikimedia Commons** (CC BY / CC BY-SA / public domain),
+  committed at 1600 px, credited in
+  `backend/database/seeders/showcase/images/CREDITS.md`.
+
+**Why.** Generated screenshots can be rebuilt with one command (`make
+screenshots`) after any UI change, and they show what the code really
+produces: the counters, ledgers and audit events are the services' own
+work. A separate database means wiping and reseeding needs nobody's
+permission and never risks development data.
+
+**Consequences.** The repository carries about 8 MB of source photos and
+the WebP screenshots. A full run takes 20 to 40 minutes on a OneDrive
+checkout. The showcase traveler is not a demo account (the demo
+travelers' credit is dated today, which would make a year of earlier
+bookings read backwards in their ledgers). Pending card bookings are not
+shown: the fake gateway approves at once, and inventing a Stripe redirect
+would be fake data. Images under CC BY-SA keep that licence in the
+screenshots that show them. While the showcase is on, the app on
+:5173 shows showcase data until `make showcase-off`.
+
+**Rejected.**
+- *Extending DemoSeeder behind a flag:* changes the data tests and
+  `make fresh` rely on.
+- *Inserting rows directly (or with factories) for speed:* counters, ledger
+  and audit log could disagree with what the app would do.
+- *Playwright inside `frontend/`:* a dev dependency of the app for a docs
+  task.
+- *Capturing from the Windows host's Chrome:* real Segoe UI, but nobody on
+  macOS or Linux could reproduce the images.
+- *Hand-edited screenshots:* not reproducible, not reviewable.
+- *Downloading the photos at seed time:* breaks when a file moves upstream
+  or offline.
+- *Real-time video (Playwright's WebM recording) for the flows:* minutes of
+  spinners on a slow machine, different on every run, and trimming it
+  automatically is guesswork.
+- *MP4 in the repository:* GitHub shows a committed video file only as a
+  link; only animated images play inline. *GIF:* plays everywhere but is
+  several times larger than animated WebP.
+- *Voice-over:* a README cannot play audio.

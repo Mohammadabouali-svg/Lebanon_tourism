@@ -19,7 +19,7 @@ POLLING := $(if $(filter /mnt/%,$(CURDIR)),true,false)
 
 .DEFAULT_GOAL := help
 .PHONY: help check env setup up down restart logs ps shell artisan composer migrate fresh seed \
-        test test-filter pint npm frontend-shell build-prod
+        test test-filter pint npm frontend-shell build-prod showcase showcase-off screenshots recordings
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -99,3 +99,32 @@ frontend-shell: ## Open a shell inside the frontend container
 
 build-prod: ## Build the production images
 	docker compose -f compose.prod.yaml build
+
+# README screenshots (docs/screenshots/README.md, docs/decisions.md D27).
+# They run on a throwaway database, lebanon_tourism_showcase: your own data
+# is never touched. The browser runs in its own image, attached to the
+# frontend container's network so that it opens http://localhost:5173,
+# the origin the session cookie belongs to.
+SHOTS_IMAGE = lebanon-tourism-shots
+SHOTS_RUN   = docker run --rm --network container:$$($(DC) ps -q frontend) \
+              -v "$(CURDIR):/repo" -w /repo/tools/readme-shots \
+              -e npm_config_cache=/tmp/npm -e PHOTOS_DIR=/repo/backend/database/seeders/showcase/images $(SHOTS_IMAGE)
+
+showcase: ## Rebuild the showcase database (README screenshots) and point the app at it
+	sh tools/readme-shots/showcase.sh
+
+showcase-off: ## Point the app back at your own database after `make showcase`
+	$(DC) up -d php queue
+	$(DC) restart nginx
+
+# The recordings run after the screenshots: their flows change data (a
+# booking, an approval) that some screenshots need unchanged.
+screenshots: showcase ## Rebuild every README screenshot and recording (takes a while), then switch back
+	docker build -q -t $(SHOTS_IMAGE) tools/readme-shots
+	$(SHOTS_RUN) sh -c "npm ci --no-audit --no-fund && node capture.mjs && node compose.mjs && node record.mjs && node compose-recordings.mjs"
+	$(MAKE) showcase-off
+
+recordings: showcase ## Rebuild only the README screen recordings, then switch back
+	docker build -q -t $(SHOTS_IMAGE) tools/readme-shots
+	$(SHOTS_RUN) sh -c "npm ci --no-audit --no-fund && node record.mjs && node compose-recordings.mjs"
+	$(MAKE) showcase-off
