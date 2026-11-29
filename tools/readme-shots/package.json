@@ -1,0 +1,16 @@
+{
+  "name": "lebanon-tourism-readme-shots",
+  "private": true,
+  "description": "Captures and composes the README screenshots. Runs in the Playwright Docker image, never inside the app (see docs/decisions.md D27).",
+  "type": "module",
+  "scripts": {
+    "survey": "node survey.mjs",
+    "capture": "node capture.mjs",
+    "compose": "node compose.mjs",
+    "record": "node record.mjs",
+    "compose-recordings": "node compose-recordings.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.52.0"
+  }
+}
