@@ -64,6 +64,7 @@ make fresh                      # wipe DB, re-migrate, re-seed demo data
 make artisan c="route:list --path=api"
 make artisan c="make:migration add_x_to_y"
 make screenshots                # rebuild docs/screenshots (showcase DB, Playwright; D27)
+make loadtest                   # k6 load test + booking race on a throwaway DB (D28)
 make showcase / make showcase-off   # point the app at the showcase DB and back
 make backup-now / make restore-check   # prod stack: back up now / prove the newest backup restores (D29)
 ```

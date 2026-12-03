@@ -943,6 +943,43 @@ screenshots that show them. While the showcase is on, the app on
   several times larger than animated WebP.
 - *Voice-over:* a README cannot play audio.
 
+## D28. Load test: k6 in Docker, on a throwaway database
+
+**Context.** The feature tests prove each rule for one request at a time,
+and `BookingTest` proves the locking logic, but nothing showed how the API
+behaves with many visitors, or that the row locks (docs/04 "Locking")
+still prevent overbooking when requests really arrive together
+from many sessions.
+
+**Decision.** `make loadtest` runs `tools/loadtest/load.js` in the official
+`grafana/k6` image (pinned) on the stack's Docker network, against nginx.
+Like the showcase (D27), it uses its own database, `lebanon_tourism_load`,
+seeded with the demo data plus `LoadTestSeeder`, and switches `php` and
+`queue` back afterwards (also on failure). Two scenarios run together: a
+`browse` ramp with a latency threshold, and a `race` where 10 travelers send
+30 one-spot bookings at once for a departure of 15. k6 checks the answers;
+the script then checks the database (counter, bookings, every wallet against
+its ledger), because only the database shows what was really written.
+The run stays inside the rate limits: 10 logins, 3 bookings per traveler.
+
+**Consequences.** No dependency in the app: k6 is a Docker image and a
+script. On the OneDrive development checkout the race passes but the
+latency target (p95 < 1500 ms) does not; the numbers measure the bind
+mount, so the target is meant for the production image (follow-up). The
+load test needs the dev stack up and takes about three minutes.
+
+**Rejected.**
+- *Loosening the rate limiters for the test (an env flag):* AGENTS.md §9;
+  and a flag that disables limits is one wrong `.env` away from production.
+- *Pre-creating sessions in the database to skip logins:* tests something
+  other than what a user does.
+- *Running against the dev database:* the race books spots and debits
+  wallets.
+- *JMeter / Locust / Artillery:* heavier (Java, Python, Node packages); k6
+  scripts are plain JavaScript like the frontend.
+- *A PHPUnit "concurrency" test:* PHPUnit runs requests one after another in
+  one process; it cannot produce real simultaneous requests.
+
 ## D29. Backups: a pg_dump sidecar with a restore check
 
 **Context.** docs/09 told the reader to back up the database, the uploads

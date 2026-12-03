@@ -19,7 +19,7 @@ POLLING := $(if $(filter /mnt/%,$(CURDIR)),true,false)
 
 .DEFAULT_GOAL := help
 .PHONY: help check env setup up down restart logs ps shell artisan composer migrate fresh seed \
-        test test-filter pint npm frontend-shell build-prod backup-now restore-check showcase showcase-off screenshots recordings
+        test test-filter pint npm frontend-shell build-prod loadtest loadtest-off backup-now restore-check showcase showcase-off screenshots recordings
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -116,6 +116,15 @@ SHOTS_IMAGE = lebanon-tourism-shots
 SHOTS_RUN   = docker run --rm --network container:$$($(DC) ps -q frontend) \
               -v "$(CURDIR):/repo" -w /repo/tools/readme-shots \
               -e npm_config_cache=/tmp/npm -e PHOTOS_DIR=/repo/backend/database/seeders/showcase/images $(SHOTS_IMAGE)
+
+# Load test (docs/08-testing.md "Load testing", docs/decisions.md D28): k6 on
+# a throwaway database, lebanon_tourism_load. Switches back by itself.
+loadtest: ## Run the k6 load test on a throwaway database, then switch back
+	sh tools/loadtest/loadtest.sh
+
+loadtest-off: ## Point the app back at your own database if a load test was interrupted
+	$(DC) up -d php queue
+	$(DC) restart nginx
 
 showcase: ## Rebuild the showcase database (README screenshots) and point the app at it
 	sh tools/readme-shots/showcase.sh
