@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureOperatorIsApproved;
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Services\HealthMonitor;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -55,4 +56,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Count unexpected errors for monitor:check (D30). Only exceptions
+        // that are reported get here: validation errors, 401/403/404 and
+        // other client mistakes are not, so they never trigger an alert.
+        // Returning nothing lets the normal logging happen as well.
+        $exceptions->report(function (Throwable $e): void {
+            app(HealthMonitor::class)->recordServerError();
+        });
     })->create();

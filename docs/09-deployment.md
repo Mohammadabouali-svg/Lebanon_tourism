@@ -169,6 +169,43 @@ as it should on a wallet changed by hand, on a truncated dump, and the
 backup failed (old `LAST_SUCCESS` kept, no half file left) on a wrong
 password.
 
+## Monitoring
+
+Two halves that cover each other's blind spot (D30):
+
+| | Runs in | Catches | Tells |
+|---|---|---|---|
+| `monitor:check` | `scheduler`, every 5 minutes | a stuck queue (jobs waiting over 10 minutes), failed jobs in the last 24 h, unexpected server errors since the last check, no backup for over 26 h | e-mail to `MONITOR_ALERT_EMAIL` |
+| `GET /up` | `php` (the web container) | the database is down, or `monitor:check` has not run for 15 minutes (the scheduler died) | your uptime monitor |
+
+Point an outside uptime monitor (UptimeRobot, Better Stack, a cron job on
+another machine, ...) at `https://<domain>/up`. It answers `200`, or `500`
+with `{"status": "down"}` for JSON clients; the reason goes to the log, not
+to the visitor. Only an outside monitor can notice the whole server being
+down, which is why this part is not in the compose file.
+
+`monitor:check` alerts when the **kind** of problems changes, sends a
+reminder every `MONITOR_REMIND_AFTER_HOURS` (6) while they last, and one
+"all clear" when they are gone, so a 500 every few seconds is one e-mail,
+not hundreds. Alerts are sent directly, never through the queue: the queue
+may be the thing that is broken. Validation errors, 401, 403 and 404 are
+client mistakes and are not counted as server errors. Run it by hand with
+`php artisan monitor:check`; it exits 1 while there are problems.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MONITOR_ALERT_EMAIL` | empty | Where alerts go; empty means the log only |
+| `MONITOR_REQUIRE_HEARTBEAT` | `false` | `true` in production: `/up` fails when the scheduler stops |
+| `MONITOR_BACKUP_STATUS_FILE` | empty | Set by `compose.prod.yaml` on the scheduler: `/backups/LAST_SUCCESS` |
+| `MONITOR_QUEUE_STUCK_MINUTES`, `MONITOR_BACKUP_MAX_AGE_HOURS`, `MONITOR_HEARTBEAT_MAX_AGE_MINUTES`, `MONITOR_REMIND_AFTER_HOURS` | 10, 26, 15, 6 | Thresholds |
+
+Right after the first deploy, `/up` answers 500 until `monitor:check` has run
+once (up to 5 minutes): there is no heartbeat yet.
+
+Not covered yet: response times and resource use (CPU, memory, disk). A
+metrics stack (Prometheus and Grafana, or a hosted service) is the next
+step when real traffic arrives.
+
 ## Go-live checklist
 
 - [ ] `APP_ENV=production`, `APP_DEBUG=false`
@@ -189,7 +226,8 @@ password.
 - [ ] Backups: the `backup` service is running, `make restore-check` passed,
   and the `backups` volume is copied off the server
 - [ ] First admin created with `php artisan app:create-admin`; no demo accounts
-- [ ] Monitoring on `GET /up` and alerts on errors in the logs
+- [ ] Monitoring: `MONITOR_ALERT_EMAIL` set and a test alert received, an
+  outside uptime monitor on `https://<domain>/up`
 - [ ] `composer audit` and `npm audit` clean, and a plan to update dependencies regularly
 - [x] A `Content-Security-Policy` header: built into the nginx image
   (`docker/nginx/security-headers.conf`, D22). If you add a third-party

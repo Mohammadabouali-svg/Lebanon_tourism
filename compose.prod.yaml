@@ -40,8 +40,14 @@ services:
 
   scheduler:
     <<: *php
-    # Runs scheduled housekeeping (see routes/console.php).
+    # Runs scheduled housekeeping (see routes/console.php), including
+    # monitor:check (D30), which reads the backup container's LAST_SUCCESS.
     command: ["php", "artisan", "schedule:work"]
+    environment:
+      MONITOR_BACKUP_STATUS_FILE: /backups/LAST_SUCCESS
+    volumes:
+      - uploads:/var/www/backend/storage/app/public
+      - backups:/backups:ro
 
   nginx:
     build:

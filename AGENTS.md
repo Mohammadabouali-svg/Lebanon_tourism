@@ -67,6 +67,7 @@ make screenshots                # rebuild docs/screenshots (showcase DB, Playwri
 make loadtest                   # k6 load test + booking race on a throwaway DB (D28)
 make showcase / make showcase-off   # point the app at the showcase DB and back
 make backup-now / make restore-check   # prod stack: back up now / prove the newest backup restores (D29)
+make artisan c="monitor:check"   # self-check; e-mails MONITOR_ALERT_EMAIL when something is wrong (D30)
 ```
 
 Dev containers (`compose.yaml`): `php`, `queue`, `nginx`, `frontend`, `db`,
@@ -111,6 +112,7 @@ second origin or CORS config.
 | `app/Policies/` | Record-level authorization (`TourPolicy`, `DeparturePolicy` (delegates to `TourPolicy`), `BookingPolicy`, `ReviewPolicy`) |
 | `app/Services/` | Business rules: `BookingService`, `PricingService` (+ `Quote`), `WalletService`, `TourService`, `DepartureService` (operator dates), `ReviewService` (review + photo files), `AdminUserService` (admin account actions, audited), `AuditLog` (writes `audit_events` inside the caller's transaction) |
 | `app/Payments/` | `PaymentGateway` interface (`startPayment()` → `PaymentStart`: paid / declined / redirect / unavailable), `FakePaymentGateway` (approves in dev, declines in prod), `StripePaymentGateway` (Checkout Session via `Http`, no SDK), `StripeWebhookSignature` (HMAC check for `POST /api/webhooks/stripe`, D26) |
+| `app/Services/HealthMonitor.php`, `app/Console/Commands/MonitorCheck.php` | Self-monitoring: problems, alert e-mails (not queued), heartbeat for `/up` (D30) |
 | `app/Queries/` | Reporting queries (`BookingStats`) — aggregate in SQL |
 | `app/Exports/`, `app/Support/CsvExport.php` | CSV with formula-injection protection |
 | `app/Support/` | `ImageUploader` (re-encode to WebP), `Money`, `Search` (LIKE escaping) |
@@ -417,7 +419,7 @@ browser redirect → card data never touches our server.
 
 | Need | Read |
 |---|---|
-| Why a choice was made | `docs/decisions.md` (D1–D29) |
+| Why a choice was made | `docs/decisions.md` (D1–D30) |
 | Setup / troubleshooting | `docs/01-getting-started.md` |
 | Request path, folder map | `docs/02-architecture.md` |
 | Sessions, CSRF, roles, policies | `docs/03-authentication.md` |
