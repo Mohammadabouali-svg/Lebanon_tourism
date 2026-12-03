@@ -1,0 +1,23 @@
+# Compose override used only while the load test runs (tools/loadtest/loadtest.sh).
+#
+#   docker compose -f compose.yaml -f tools/loadtest/compose.loadtest.yaml up -d php queue
+#
+# Like the showcase (tools/readme-shots/compose.showcase.yaml), it points the
+# API at a throwaway database, lebanon_tourism_load: the race books spots and
+# debits wallets, and none of that may land in your development data.
+# Real environment variables win over backend/.env, so nothing in .env changes.
+#
+# `make loadtest-off` (or `docker compose up -d php queue`) puts php and queue
+# back on your own database. loadtest.sh does that itself when it finishes.
+
+x-load-env: &load-env
+  DB_DATABASE: lebanon_tourism_load
+  PAYMENT_GATEWAY: fake
+
+services:
+  php:
+    environment:
+      <<: *load-env
+  queue:
+    environment:
+      <<: *load-env

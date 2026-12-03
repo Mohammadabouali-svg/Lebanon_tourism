@@ -150,6 +150,53 @@ public function test_prices_above_ten_thousand_dollars_are_refused(): void
   the `image` rule in tests, unlike a real upload. The re-encoding step still
   refuses it, which is exactly why the code has more than one layer.
 
+## Load testing
+
+```bash
+make loadtest                             # about 3 minutes on a OneDrive checkout
+BROWSE_VUS=5 P95_MS=15000 make loadtest   # lighter load, looser target
+```
+
+The feature tests prove each rule for **one** request. The load test asks
+two other questions: does the API stay fast with many visitors, and do the
+row locks still stop overbooking when requests really arrive at the same
+moment? [k6](https://k6.io) runs in its own Docker image (nothing to
+install), on a throwaway database, `lebanon_tourism_load`, so your
+development data is never touched (D28).
+
+`tools/loadtest/loadtest.sh` re-creates that database, points `php` and
+`queue` at it, seeds the demo data plus `LoadTestSeeder`, runs
+`tools/loadtest/load.js` against nginx, checks the database, and always
+points `php` and `queue` back at your own database at the end.
+
+| Scenario | What it does | Passes when |
+|---|---|---|
+| `browse` | Guests open the catalogue, search and open tour pages; ramps up to `BROWSE_VUS` (20) virtual users for a minute | 95% of requests under `P95_MS` (1500 ms), under 1% errors |
+| `race` | 10 travelers log in, then each sends 3 bookings of 1 spot **at once** for the same departure of 15 spots, while `browse` is at full load | exactly 15 confirmed, 15 refused with `not_enough_spots`, nothing else |
+
+After k6, the script checks the database itself, because a client only
+sees answers, not what was written. The departure's counter must be 15, the
+confirmed bookings must add up to the counter, no departure may be over
+capacity, and every wallet's balance must equal its ledger (credits minus
+debits). `LoadTestSeederTest` guards the fixture: if it stopped
+oversubscribing the departure, the race would pass without racing.
+
+The test stays inside the rate limits instead of loosening them: 10 logins
+(the `auth` limiter allows 10 a minute per IP, and every virtual user
+shares the k6 container's IP) and 3 bookings per traveler (10 a minute).
+
+**Results on the development machine (2026-12-03).** The race passed under
+load: 15 confirmed, 15 refused, 0 unexpected, database consistent. The
+latency target did not: with 5 virtual users the catalogue's p95 was 36 s,
+because the development stack reads every PHP file through the OneDrive
+bind mount (one catalogue request takes about 3 s with nobody else on it)
+and runs only 5 PHP-FPM workers. With 20 users, requests queued past
+nginx's 60 s timeout. That measures the dev setup, not the code. The
+1500 ms target is meant for the production image (code baked in, opcache
+never re-checking files); running the load test against it is a follow-up,
+blocked by the read-only folders of a production image built from OneDrive
+(AGENTS.md §14).
+
 ## Formatting
 
 ```bash
