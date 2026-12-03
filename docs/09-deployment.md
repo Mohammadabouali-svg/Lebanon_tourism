@@ -108,6 +108,67 @@ remove old columns last.
 - **`APP_KEY`.** Losing it logs everyone out and breaks every signed link.
   Changing it on purpose (if it leaked) has the same effect, which is fine.
 
+## Backups
+
+The `backup` service of `compose.prod.yaml` does the first two (D29). It runs
+`docker/backup/backup.sh` in an image built on `postgres:18`, the same major
+version as the database, so `pg_dump` and `pg_restore` always understand it.
+
+| Setting (`.env.production`) | Default | Meaning |
+|---|---|---|
+| `BACKUP_TIME` | `02:30` | Daily start time, UTC |
+| `BACKUP_KEEP_DAYS` | `14` | Older backups are deleted, but only after a new one succeeded |
+
+Every night it writes, into the `backups` volume:
+
+- `db-<UTC time>.dump`: `pg_dump -Fc` (compressed; `pg_restore` can restore
+  one table from it);
+- `uploads-<UTC time>.tar.gz`: the whole `uploads` volume (mounted read-only);
+- `LAST_SUCCESS`: the time of the last backup where **both** files completed.
+
+Files are written under a `.partial` name and renamed when complete, so a
+crash never leaves a half file that looks like a backup. A failed night is
+logged (`docker compose -f compose.prod.yaml logs backup`) and retried the
+next night; `LAST_SUCCESS` then grows old, which monitoring reports.
+
+```bash
+make backup-now       # back up immediately (before a risky deploy, for example)
+make restore-check    # prove the newest backup restores
+```
+
+`restore-check` restores the newest dump into a scratch database,
+`restore_check` (never the live one), stopping at the first error. It then
+checks the restored data against the app's own rules (every wallet equals
+its ledger, every departure's counter equals its held and confirmed spots,
+none over capacity), lists the uploads archive completely, prints row counts
+to compare with the live database, and drops the scratch database. Run it
+after the first deploy and then monthly.
+
+**Copy the backups off the server.** A backup on the same disk dies with the
+disk. Sync the `backups` volume to another machine or an object store, for
+example with `rclone sync` from the host on a cron job. That part depends on
+where you host, so it is not in the compose file.
+
+**Restoring for real** (after data loss), with the app stopped so nothing
+writes during the restore. These steps have not been rehearsed on a
+production stack yet; rehearse them once on a copy before you need them:
+
+```bash
+docker compose -f compose.prod.yaml stop php queue scheduler nginx
+docker compose -f compose.prod.yaml exec backup sh -c \
+  'pg_restore --clean --if-exists --no-owner -d "$POSTGRES_DB" /backups/db-<time>.dump'
+docker compose -f compose.prod.yaml run --rm --no-deps --entrypoint sh \
+  -v lebanon-tourism-prod_uploads:/restore backup -c \
+  'tar -xzf /backups/uploads-<time>.tar.gz -C /restore'
+docker compose -f compose.prod.yaml start php queue scheduler nginx
+```
+
+Verified on the development database on 2026-12-03: a backup and its restore
+check passed with the same row counts as the live database. The check failed
+as it should on a wallet changed by hand, on a truncated dump, and the
+backup failed (old `LAST_SUCCESS` kept, no half file left) on a wrong
+password.
+
 ## Go-live checklist
 
 - [ ] `APP_ENV=production`, `APP_DEBUG=false`
@@ -125,7 +186,8 @@ remove old columns last.
   `checkout.session.async_payment_failed`, and its signing secret in `STRIPE_WEBHOOK_SECRET`
   (the Stripe CLI is for development only). The Checkout page is a
   navigation, so the CSP needs no change.
-- [ ] Backups scheduled and a restore tested
+- [ ] Backups: the `backup` service is running, `make restore-check` passed,
+  and the `backups` volume is copied off the server
 - [ ] First admin created with `php artisan app:create-admin`; no demo accounts
 - [ ] Monitoring on `GET /up` and alerts on errors in the logs
 - [ ] `composer audit` and `npm audit` clean, and a plan to update dependencies regularly

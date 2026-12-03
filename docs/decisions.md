@@ -942,3 +942,37 @@ screenshots that show them. While the showcase is on, the app on
   link; only animated images play inline. *GIF:* plays everywhere but is
   several times larger than animated WebP.
 - *Voice-over:* a README cannot play audio.
+
+## D29. Backups: a pg_dump sidecar with a restore check
+
+**Context.** docs/09 told the reader to back up the database, the uploads
+and `APP_KEY`, and to test a restore, but nothing in the repository did it.
+A backup nobody restores is a hope, not a backup.
+
+**Decision.** A `backup` service in `compose.prod.yaml`, built on
+`postgres:18` (the database's major version, so the dump format always
+matches), runs `docker/backup/backup.sh`: once a day at `BACKUP_TIME` it
+writes a `pg_dump -Fc` and a `.tar.gz` of the uploads volume (read-only
+mount), under temporary names renamed when complete, then `LAST_SUCCESS`,
+then deletes backups older than `BACKUP_KEEP_DAYS`, only after a success.
+`restore-check.sh` restores the newest dump into a scratch database and
+checks it against the app's own rules (wallets against ledgers, departure
+counters against bookings), plus the uploads archive and row counts.
+
+**Consequences.** No dependency in the app, two short shell scripts. The
+backups sit on the same server until the operator copies the `backups`
+volume elsewhere (documented, not automated: it depends on the host).
+`APP_KEY` stays in the secret store, never in a backup next to the data it
+protects. The full restore procedure is documented but not yet rehearsed
+on a production stack.
+
+**Rejected.**
+- *`spatie/laravel-backup`:* a dependency, and the PHP image would need the
+  Postgres client tools.
+- *A Laravel scheduled command calling `pg_dump`:* same client-tools
+  problem, and a backup job inside the app dies with the app.
+- *Volume snapshots of `pgdata` while Postgres runs:* not consistent
+  without stopping the database.
+- *Continuous archiving (WAL, point-in-time recovery):* the right answer
+  for a busy production database (or a managed Postgres), more than a
+  single-server teaching setup needs today. Noted as the next step.

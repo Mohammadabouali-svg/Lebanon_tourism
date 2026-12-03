@@ -65,6 +65,7 @@ make artisan c="route:list --path=api"
 make artisan c="make:migration add_x_to_y"
 make screenshots                # rebuild docs/screenshots (showcase DB, Playwright; D27)
 make showcase / make showcase-off   # point the app at the showcase DB and back
+make backup-now / make restore-check   # prod stack: back up now / prove the newest backup restores (D29)
 ```
 
 Dev containers (`compose.yaml`): `php`, `queue`, `nginx`, `frontend`, `db`,
@@ -415,7 +416,7 @@ browser redirect → card data never touches our server.
 
 | Need | Read |
 |---|---|
-| Why a choice was made | `docs/decisions.md` (D1–D27) |
+| Why a choice was made | `docs/decisions.md` (D1–D29) |
 | Setup / troubleshooting | `docs/01-getting-started.md` |
 | Request path, folder map | `docs/02-architecture.md` |
 | Sessions, CSRF, roles, policies | `docs/03-authentication.md` |
