@@ -64,7 +64,7 @@ make fresh                      # wipe DB, re-migrate, re-seed demo data
 make artisan c="route:list --path=api"
 make artisan c="make:migration add_x_to_y"
 make screenshots                # rebuild docs/screenshots (showcase DB, Playwright; D27)
-make loadtest                   # k6 load test + booking race on a throwaway DB (D28)
+make loadtest                   # k6 load test + booking race on a throwaway DB, 3 php replicas (D28, D31)
 make showcase / make showcase-off   # point the app at the showcase DB and back
 make backup-now / make restore-check   # prod stack: back up now / prove the newest backup restores (D29)
 make artisan c="monitor:check"   # self-check; e-mails MONITOR_ALERT_EMAIL when something is wrong (D30)
@@ -419,7 +419,7 @@ browser redirect → card data never touches our server.
 
 | Need | Read |
 |---|---|
-| Why a choice was made | `docs/decisions.md` (D1–D30) |
+| Why a choice was made | `docs/decisions.md` (D1–D31) |
 | Setup / troubleshooting | `docs/01-getting-started.md` |
 | Request path, folder map | `docs/02-architecture.md` |
 | Sessions, CSRF, roles, policies | `docs/03-authentication.md` |
@@ -574,7 +574,9 @@ the machine you are on: they are fallbacks, not requirements.
 - The prod image has no Faker (`--no-dev`): `DemoSeeder` cannot run in it.
 - Cookies ignore ports: logging in on `http://localhost` (prod) replaces the
   dev session of `localhost:5173`. Log in to dev again afterwards.
-- After recreating `php`, restart `nginx` (it caches the old IP: 502).
+- nginx resolves `php` through Docker's DNS at request time (D31), so a
+  recreated or scaled `php` no longer needs an nginx restart. An nginx
+  started before that change still has the old config: restart it once.
 
 ## 15. Splitting work and handing off
 

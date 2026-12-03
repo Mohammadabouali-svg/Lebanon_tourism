@@ -1049,3 +1049,48 @@ first 5 minutes after a fresh deploy (no heartbeat yet).
   hundreds of e-mails; people learn to ignore that inbox.
 - *A queued alert notification:* would never leave when the queue is the
   problem.
+
+## D31. Scaling: several PHP replicas behind nginx, migrations as a one-off step
+
+**Context.** The app was built stateless (sessions, cache, rate limits and
+the queue in Postgres, uploads on a shared volume), but it had only ever
+run as one `php` container. Two things stood in the way of more: every
+`php` container migrated on start (`RUN_MIGRATIONS=true`), so replicas
+starting together would race; and nginx resolved `php:9000` once at start,
+so it never saw a replica added later and kept a dead container's address
+after a restart (the "restart nginx or 502" note in AGENTS.md §14).
+
+**Decision.** In `compose.prod.yaml`, a one-off `migrate` service runs the
+migrations and exits; `php`, `queue` and `scheduler` start only after it
+succeeded. `php` runs `PHP_REPLICAS` copies (default 2). Both nginx configs
+pass requests to a variable (`set $php_fpm php:9000`) with
+`resolver 127.0.0.11 valid=10s`, so nginx asks Docker's DNS at request time
+and spreads requests round-robin over every replica. `make loadtest` now
+runs the race on 3 replicas (`PHP_REPLICAS`), started *after* nginx, and
+fails unless every replica served requests.
+
+**Result (dev stack, 2026-12-03).** 96 requests split 31 / 30 / 35 over the
+three replicas; the race still ended 15 confirmed, 15 refused, 0
+unexpected, and the database checks agreed. Each traveler logged in on one
+replica and booked through the others, which only works because no state
+lives in a container. The browse p95 fell from 36 s to 25 s, still bound
+by the OneDrive bind mount (D28), so it says nothing about production speed.
+
+**Consequences.** Scaling the web tier is one number. A failed migration
+stops a deploy before new code meets an old schema. Still on one server:
+the uploads volume, `queue` and `scheduler` are single. More servers need
+uploads in an S3-compatible bucket and an orchestrator; Postgres
+connections (replicas × 5 FPM workers) and Postgres itself become the next
+limits (docs/09 "Scaling").
+
+**Rejected.**
+- *An nginx `upstream` block listing php-1, php-2, ...:* must be edited for
+  every change in the replica count.
+- *Restarting nginx after every scale:* the step people forget, and the
+  cause of the old 502s.
+- *A separate load balancer (Traefik, HAProxy):* another service for what
+  nginx, already in front, does with two lines.
+- *Keeping `RUN_MIGRATIONS` on one of the replicas:* the others would start
+  against an old schema, and a failed migration would not stop them.
+- *Redis for sessions and cache now:* nothing measured shows Postgres is
+  the bottleneck yet (D28); a dependency added on a guess.

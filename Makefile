@@ -123,7 +123,7 @@ loadtest: ## Run the k6 load test on a throwaway database, then switch back
 	sh tools/loadtest/loadtest.sh
 
 loadtest-off: ## Point the app back at your own database if a load test was interrupted
-	$(DC) up -d php queue
+	$(DC) up -d --scale php=1 php queue
 	$(DC) restart nginx
 
 showcase: ## Rebuild the showcase database (README screenshots) and point the app at it
