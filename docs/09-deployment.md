@@ -59,17 +59,59 @@ On a typical Windows PC (Intel/AMD) the default platform is already
 ```bash
 cp .env.production.example .env.production   # then edit EVERY value
 docker compose -f compose.prod.yaml build
-docker compose -f compose.prod.yaml run --rm php php artisan key:generate --show
+docker compose -f compose.prod.yaml run --rm --no-deps php php artisan key:generate --show
 # paste the key into APP_KEY in .env.production
 docker compose -f compose.prod.yaml up -d
 docker compose -f compose.prod.yaml exec php php artisan db:seed --class=CatalogSeeder --force
 docker compose -f compose.prod.yaml exec php php artisan app:create-admin
 ```
 
-On start, the `php` container caches configuration and routes, then runs
-`migrate --force`, because `RUN_MIGRATIONS=true` is set on that service
-only. With several web replicas, run migrations as a separate one-off
-deployment step instead, so they never run twice at the same time.
+`up` first starts the one-off `migrate` container, which runs
+`migrate --force` and exits. Only when it succeeded do the `php` replicas,
+`queue` and `scheduler` start (each caches configuration and routes on
+start). A failed migration therefore stops the deploy before new code runs
+against an old schema, and migrations never run twice at the same time.
+
+## Scaling (D31)
+
+The web tier is stateless, so it scales by running more `php` containers:
+
+```bash
+PHP_REPLICAS=4 docker compose -f compose.prod.yaml up -d   # or set it in .env.production
+```
+
+| State | Where it lives | Shared by every replica? |
+|---|---|---|
+| Sessions (`SESSION_DRIVER=database`) | Postgres | yes |
+| Cache and rate limits (`CACHE_STORE=database`) | Postgres | yes |
+| Queued jobs (`QUEUE_CONNECTION=database`) | Postgres | yes |
+| Uploads | the `uploads` volume | yes, on **one** server |
+| Compiled config, routes, opcache | inside each container | rebuilt identically from the image |
+
+nginx asks Docker's DNS for `php` at request time (`resolver` in
+`docker/nginx/prod.conf`) and spreads requests round-robin over every
+replica, including ones started after nginx. A login handled by one replica
+and the next request handled by another work the same, because the session
+is in the database. `make loadtest` proves this on the dev stack with 3
+replicas (docs/08 "Load testing").
+
+Limits of this setup:
+
+- **One server.** The replicas share the `uploads` volume, which only
+  exists on one machine. For several servers, switch the `public` disk to
+  an S3-compatible bucket (a `config/filesystems.php` change) and run the
+  containers on an orchestrator (Swarm, Kubernetes, ECS).
+- **Database connections.** Every FPM worker holds a Postgres connection.
+  Keep `PHP_REPLICAS` × FPM workers (`pm.max_children`, the image's
+  default of 5) plus the
+  `queue` and `scheduler` connections under Postgres' `max_connections`
+  (100 by default), or put PgBouncer in front.
+- **Postgres itself** becomes the limit once the web tier scales: sessions,
+  cache and queue all use it. Moving those to Redis is the next step if it
+  does. Measure first (D28).
+- Keep **one** `queue` worker per job type unless jobs are safe to run in
+  parallel (they are today), and exactly **one** `scheduler`, or every
+  scheduled task runs once per copy.
 
 ## HTTPS
 
@@ -88,7 +130,8 @@ Encrypt certificates), or nginx with certbot. Then:
 ## Deploying a new version
 
 1. Build and push new images (ideally in CI, after the tests pass).
-2. Pull and restart the containers. The `php` container migrates on start.
+2. Pull and `up -d` again. The `migrate` container runs the new
+   migrations first; the replicas are replaced after it succeeded.
 3. `php artisan queue:restart` so workers load the new code after their
    current job. (Restarting the `queue` container does the same.)
 

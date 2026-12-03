@@ -26,13 +26,29 @@ x-php: &php
   depends_on:
     db:
       condition: service_healthy
+    # Every PHP container waits until the schema is up to date.
+    migrate:
+      condition: service_completed_successfully
   restart: unless-stopped
 
 services:
+  # Runs the migrations once per deploy, then exits. The web replicas never
+  # migrate themselves: several replicas starting together would race (D31).
+  migrate:
+    <<: *php
+    command: ["php", "artisan", "migrate", "--force", "--no-interaction"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   php:
     <<: *php
-    environment:
-      RUN_MIGRATIONS: "true"
+    # Stateless: sessions, cache, rate limits and the queue live in Postgres,
+    # uploads on the shared volume. nginx spreads requests over every replica
+    # (docker/nginx/prod.conf), so this number is the only switch (D31).
+    deploy:
+      replicas: ${PHP_REPLICAS:-2}
 
   queue:
     <<: *php

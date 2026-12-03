@@ -24,8 +24,10 @@ else
     php artisan event:cache
 fi
 
-# Database migrations are run by exactly one service (see RUN_MIGRATIONS in
-# compose.yaml). Running them from every replica at once would race.
+# Database migrations are run by exactly one container. In development that
+# is the single `php` service (RUN_MIGRATIONS in compose.yaml); in production
+# a one-off `migrate` service runs them before any replica starts
+# (compose.prod.yaml, D31). Running them from every replica at once would race.
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     php artisan migrate --force --no-interaction
 fi

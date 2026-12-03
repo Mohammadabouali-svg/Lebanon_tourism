@@ -164,10 +164,16 @@ moment? [k6](https://k6.io) runs in its own Docker image (nothing to
 install), on a throwaway database, `lebanon_tourism_load`, so your
 development data is never touched (D28).
 
-`tools/loadtest/loadtest.sh` re-creates that database, points `php` and
-`queue` at it, seeds the demo data plus `LoadTestSeeder`, runs
-`tools/loadtest/load.js` against nginx, checks the database, and always
-points `php` and `queue` back at your own database at the end.
+`tools/loadtest/loadtest.sh` re-creates that database, migrates it once,
+starts **3 `php` replicas** (`PHP_REPLICAS`) and `queue` on it, seeds the
+demo data plus `LoadTestSeeder`, runs `tools/loadtest/load.js` against
+nginx, checks that every replica served requests and that the database
+agrees, and always points `php` (one replica again) and `queue` back at
+your own database at the end.
+
+The replicas start after nginx, so the run also proves that nginx finds
+them by itself, and a traveler's login and bookings land on different
+replicas, which only works because no state lives in a container (D31).
 
 | Scenario | What it does | Passes when |
 |---|---|---|
@@ -196,6 +202,10 @@ nginx's 60 s timeout. That measures the dev setup, not the code. The
 never re-checking files); running the load test against it is a follow-up,
 blocked by the read-only folders of a production image built from OneDrive
 (AGENTS.md §14).
+
+**With 3 replicas (D31, same day):** 96 requests split 31 / 30 / 35, the
+race and the database checks passed again, and the p95 fell to 25 s, still
+the bind mount talking.
 
 ## Formatting
 

@@ -18,6 +18,9 @@ services:
   php:
     environment:
       <<: *load-env
+      # The script scales php to several replicas (D31); they must not all
+      # migrate at once, so loadtest.sh migrates once with `run` instead.
+      RUN_MIGRATIONS: "false"
   queue:
     environment:
       <<: *load-env
