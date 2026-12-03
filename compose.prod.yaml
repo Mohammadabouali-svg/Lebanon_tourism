@@ -69,6 +69,28 @@ services:
       retries: 20
     restart: unless-stopped
 
+  backup:
+    # Nightly pg_dump + uploads archive, kept BACKUP_KEEP_DAYS days in the
+    # `backups` volume (docker/backup/backup.sh, docs/09, D29).
+    #   make backup-now      back up immediately
+    #   make restore-check   restore the newest backup into a scratch DB and check it
+    # Copy the `backups` volume off this server too: see docs/09.
+    build:
+      context: .
+      dockerfile: docker/backup/Dockerfile
+    image: lebanon-tourism-backup:prod
+    env_file: .env.production
+    environment:
+      PGHOST: db
+    volumes:
+      - backups:/backups
+      - uploads:/uploads:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
   uploads:
+  backups:

@@ -19,7 +19,7 @@ POLLING := $(if $(filter /mnt/%,$(CURDIR)),true,false)
 
 .DEFAULT_GOAL := help
 .PHONY: help check env setup up down restart logs ps shell artisan composer migrate fresh seed \
-        test test-filter pint npm frontend-shell build-prod loadtest loadtest-off showcase showcase-off screenshots recordings
+        test test-filter pint npm frontend-shell build-prod loadtest loadtest-off backup-now restore-check showcase showcase-off screenshots recordings
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -99,6 +99,13 @@ frontend-shell: ## Open a shell inside the frontend container
 
 build-prod: ## Build the production images
 	docker compose -f compose.prod.yaml build
+
+# Backups of the production stack (docs/09-deployment.md "Backups", D29).
+backup-now: ## Production: back up the database and uploads now
+	docker compose -f compose.prod.yaml exec backup backup.sh --once
+
+restore-check: ## Production: restore the newest backup into a scratch DB and check it
+	docker compose -f compose.prod.yaml exec backup restore-check.sh
 
 # README screenshots (docs/screenshots/README.md, docs/decisions.md D27).
 # They run on a throwaway database, lebanon_tourism_showcase: your own data
