@@ -16,5 +16,11 @@ Schedule::command('auth:clear-resets')->everyFifteenMinutes();
 // running alongside it (the row locks would keep that safe anyway).
 Schedule::command('bookings:expire-pending')->everyMinute()->withoutOverlapping();
 
+// Self-monitoring (D30): e-mails MONITOR_ALERT_EMAIL about a stuck queue,
+// failed jobs, server errors or an old backup, and leaves the heartbeat that
+// /up checks. withoutOverlapping(): a check stuck on a dead database must not
+// pile up copies of itself.
+Schedule::command('monitor:check')->everyFiveMinutes()->withoutOverlapping();
+
 // Remove failed queue jobs older than a week.
 Schedule::command('queue:prune-failed', ['--hours' => 24 * 7])->daily();

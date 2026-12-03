@@ -8,13 +8,16 @@ use App\Models\User;
 use App\Payments\FakePaymentGateway;
 use App\Payments\PaymentGateway;
 use App\Payments\StripePaymentGateway;
+use App\Services\HealthMonitor;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -51,6 +54,12 @@ class AppServiceProvider extends ServiceProvider
         $this->configureModels();
         $this->configurePasswords();
         $this->configureRateLimits();
+
+        // GET /up, polled by an outside uptime monitor (D30): answers 500
+        // when the database is down or, in production, when the scheduler
+        // stopped running monitor:check. Laravel turns the exception into
+        // {"status": "down"}; the reason goes to the log, not the response.
+        Event::listen(DiagnosingHealth::class, fn () => app(HealthMonitor::class)->assertLive());
 
         // Refuse `migrate:fresh`, `db:wipe` etc. on the production database.
         DB::prohibitDestructiveCommands($this->app->isProduction());

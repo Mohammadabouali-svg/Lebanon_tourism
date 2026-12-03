@@ -976,3 +976,39 @@ on a production stack.
 - *Continuous archiving (WAL, point-in-time recovery):* the right answer
   for a busy production database (or a managed Postgres), more than a
   single-server teaching setup needs today. Noted as the next step.
+
+## D30. Monitoring: a scheduled self-check plus /up for an outside monitor
+
+**Context.** Production had `GET /up` (always 200 while PHP answered) and
+logs on stderr that nobody reads. A dead queue worker (no e-mails), failing
+jobs, a stream of 500s or a backup that stopped (D29) would go unnoticed
+until a user complained.
+
+**Decision.** `monitor:check`, scheduled every 5 minutes, collects problems
+in `HealthMonitor` (database, jobs waiting over 10 minutes, failed jobs in
+24 h, reported exceptions since the last check, age of the backup's
+`LAST_SUCCESS`) and e-mails `MONITOR_ALERT_EMAIL`: at once when the set of
+problem kinds changes, a reminder every 6 hours, an "all clear" at the end.
+Alerts use `notifyNow()`, never the queue. It leaves a heartbeat in the
+cache, and a `DiagnosingHealth` listener makes `/up` answer 500 when the
+database is down or (with `MONITOR_REQUIRE_HEARTBEAT`) the heartbeat is
+over 15 minutes old, so an outside uptime monitor catches what the
+scheduler cannot report about itself. Server errors are counted from the
+exception handler's `report` callback, so only unexpected exceptions count.
+
+**Consequences.** No dependency and no outside service in the app. Shared
+data (heartbeat, error count) is in the database cache because the web and
+scheduler containers share no files; the command's own "last alert" state
+is in its container's file cache, so it still knows what it sent while the
+database is down. No metrics (latency, CPU, disk) yet. `/up` fails for the
+first 5 minutes after a fresh deploy (no heartbeat yet).
+
+**Rejected.**
+- *Sentry (or another error tracker):* a dependency, an account, personal
+  data leaving the server, and a CSP change for the browser SDK.
+- *Laravel Pulse:* a dashboard nobody watches is not an alert, and its
+  Livewire scripts need `unsafe-*` in the CSP (D22).
+- *Alerting on every error immediately:* one bad deploy would send
+  hundreds of e-mails; people learn to ignore that inbox.
+- *A queued alert notification:* would never leave when the queue is the
+  problem.
