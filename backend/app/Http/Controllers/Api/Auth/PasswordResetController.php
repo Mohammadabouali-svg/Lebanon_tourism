@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Api\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\LoginRevoker;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -43,7 +43,7 @@ class PasswordResetController extends Controller
         ]);
     }
 
-    public function reset(Request $request): JsonResponse
+    public function reset(Request $request, LoginRevoker $logins): JsonResponse
     {
         $request->validate([
             'token' => ['required', 'string'],
@@ -58,7 +58,7 @@ class PasswordResetController extends Controller
                 'password_confirmation' => $request->string('password_confirmation')->value(),
                 'token' => $request->string('token')->value(),
             ],
-            function (User $user, string $password) {
+            function (User $user, string $password) use ($logins) {
                 $user->forceFill([
                     'password' => $password, // hashed by the model's 'hashed' cast
                     'remember_token' => Str::random(60),
@@ -70,8 +70,9 @@ class PasswordResetController extends Controller
                 }
 
                 // Log the account out everywhere: if the password was reset
-                // because it was stolen, the thief's session must end too.
-                DB::table('sessions')->where('user_id', $user->id)->delete();
+                // because it was stolen, the thief must be logged out too, whether
+                // they hold a browser session or a mobile token (D32).
+                $logins->revokeAll($user);
 
                 event(new PasswordReset($user));
             },

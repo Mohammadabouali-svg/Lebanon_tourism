@@ -39,7 +39,7 @@ class LoginRequest extends FormRequest
             'password' => $this->string('password')->value(),
         ];
 
-        if (! Auth::guard('web')->attempt($credentials, $this->boolean('remember'))) {
+        if (! $this->attempt($credentials)) {
             RateLimiter::hit($this->throttleKey(), decaySeconds: 60);
 
             throw ValidationException::withMessages([
@@ -48,6 +48,17 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+    }
+
+    /**
+     * Checks the password and starts the login. MobileLoginRequest replaces
+     * only this step, so both logins share the lockout and messages above.
+     *
+     * @param  array{email: string, password: string}  $credentials
+     */
+    protected function attempt(array $credentials): bool
+    {
+        return Auth::guard('web')->attempt($credentials, $this->boolean('remember'));
     }
 
     private function ensureIsNotRateLimited(): void

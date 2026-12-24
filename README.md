@@ -328,7 +328,7 @@ only by Stripe's signed webhook, never by the browser coming back
 | Layer | Technology | Why (see [decisions](docs/decisions.md)) |
 |---|---|---|
 | API | Laravel 13, PHP 8.4 | Hashing, signed URLs, rate limiting, CSRF, validation, policies and queues built in |
-| Auth | Sanctum SPA session | HttpOnly session cookie and CSRF; no tokens in `localStorage` |
+| Auth | Sanctum | Web: HttpOnly session cookie and CSRF, no tokens in `localStorage`. Mobile app: expiring bearer tokens |
 | Database | PostgreSQL 18 | CHECK constraints, partial unique indexes, row locks; also sessions, cache and job queue |
 | Frontend | React 19, TypeScript (strict), Vite, React Router, TanStack Query | Server state in React Query, UI state in components; no UI kit or state library |
 | Styling | Tailwind CSS 4 | Design tokens in one file (`frontend/src/index.css`) |
@@ -350,7 +350,7 @@ its fix and the test that proves it. In short:
   no external call while a lock is held, and the critical rules repeated as
   database constraints.
 - **Uploads** are decoded and re-encoded, renamed and stripped of metadata.
-- **Sessions, not tokens:** HttpOnly cookies, CSRF, session regeneration,
+- **Sessions, not tokens, in the browser:** HttpOnly cookies, CSRF, session regeneration,
   rate-limited logins with identical error messages, signed links for
   e-mails.
 - **Headers:** a strict Content-Security-Policy without `unsafe-*`.
@@ -497,10 +497,10 @@ The [manual in `docs/`](docs/README.md) explains the why behind the code.
 
 | Read | For |
 |---|---|
-| [Decision log](docs/decisions.md) | Every important choice, why, and what was rejected (D1–D27) |
+| [Decision log](docs/decisions.md) | Every important choice, why, and what was rejected (D1–D32) |
 | [01 Getting started](docs/01-getting-started.md) | Setup on Windows (WSL 2) and macOS, daily workflow, troubleshooting |
 | [02 Architecture](docs/02-architecture.md) | The path of one request through every layer |
-| [03 Authentication](docs/03-authentication.md) | Sessions, CSRF, verification, password reset, roles, policies |
+| [03 Authentication](docs/03-authentication.md) | Sessions, mobile tokens, CSRF, verification, password reset, roles, policies |
 | [04 Database](docs/04-database.md) | Schema, constraints, money, transactions and locking |
 | [05 Bookings and payments](docs/05-bookings-and-payments.md) | Booking flow, discounts, wallet ledger, card payments |
 | [06 Security](docs/06-security.md) | Each weakness of the original project and its fix |

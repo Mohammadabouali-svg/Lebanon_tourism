@@ -30,7 +30,7 @@ where a decision was made, documented, tested.
 
 | Layer    | Technology |
 |----------|------------|
-| API      | Laravel 13 (PHP 8.4), Sanctum SPA session auth |
+| API      | Laravel 13 (PHP 8.4), Sanctum: session cookie for the web, bearer token for the mobile app (D32) |
 | Database | PostgreSQL 18 (also sessions, cache and job queue) |
 | Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, React Router 8, TanStack Query 5, axios |
 | Runtime  | Docker Compose: nginx, PHP-FPM, queue worker, Postgres, Mailpit, Vite |
@@ -110,7 +110,7 @@ second origin or CORS config.
 | `app/Http/Controllers/Api/{,Auth,Operator,Admin}/` | Thin HTTP layer, one folder per audience |
 | `app/Http/Resources/` | Output shaping. Models are never returned directly. |
 | `app/Policies/` | Record-level authorization (`TourPolicy`, `DeparturePolicy` (delegates to `TourPolicy`), `BookingPolicy`, `ReviewPolicy`) |
-| `app/Services/` | Business rules: `BookingService`, `PricingService` (+ `Quote`), `WalletService`, `TourService`, `DepartureService` (operator dates), `ReviewService` (review + photo files), `AdminUserService` (admin account actions, audited), `AuditLog` (writes `audit_events` inside the caller's transaction) |
+| `app/Services/` | Business rules: `BookingService`, `PricingService` (+ `Quote`), `WalletService`, `TourService`, `DepartureService` (operator dates), `ReviewService` (review + photo files), `AdminUserService` (admin account actions, audited), `AuditLog` (writes `audit_events` inside the caller's transaction), `MobileTokenService` (issues mobile tokens), `LoginRevoker` (ends sessions **and** tokens, D32) |
 | `app/Payments/` | `PaymentGateway` interface (`startPayment()` → `PaymentStart`: paid / declined / redirect / unavailable), `FakePaymentGateway` (approves in dev, declines in prod), `StripePaymentGateway` (Checkout Session via `Http`, no SDK), `StripeWebhookSignature` (HMAC check for `POST /api/webhooks/stripe`, D26) |
 | `app/Services/HealthMonitor.php`, `app/Console/Commands/MonitorCheck.php` | Self-monitoring: problems, alert e-mails (not queued), heartbeat for `/up` (D30) |
 | `app/Queries/` | Reporting queries (`BookingStats`) — aggregate in SQL |
@@ -224,7 +224,12 @@ even if every test passes.
 24. Uploads: validate by content (`image|mimes:jpg,jpeg,png,webp|max:5120`, no
     SVG) → re-encode with `ImageUploader` → random name. Only `index.php` executes.
 25. No state change on GET. No `dangerouslySetInnerHTML`, no `innerHTML`.
-26. Session cookies (HttpOnly) only. Never store tokens in `localStorage`.
+26. The web app uses session cookies (HttpOnly) only: never return a token to
+    the browser, never use `localStorage` for one. Bearer tokens exist only
+    for the mobile app (`/api/mobile/*`), for travelers, and expire (D32).
+    Anything that ends logins goes through `LoginRevoker`, so that sessions
+    and tokens end together. Mobile requests have no session: check
+    `$request->hasSession()` in code both clients reach.
 27. Never weaken: rate limiters, login lockout, identical auth error messages
     (no user enumeration), `safeRedirect()`, session regeneration, signed URLs.
 
@@ -395,7 +400,9 @@ browser redirect → card data never touches our server.
 - Fakes: `Notification::fake()`, `Storage::fake('public')`; swap the gateway
   with `$this->app->instance(PaymentGateway::class, FakePaymentGateway::decliningAll())`.
 - Time: `$this->travel(20)->minutes()`.
-- Gotchas: `$this->app['auth']->forgetGuards()` after logout in the same test;
+- Gotchas: `$this->app['auth']->forgetGuards()` after logout in the same test,
+  and between requests made with different tokens; `flushHeaders()` to act as
+  the mobile app (the base `TestCase` sends the SPA headers);
   fake uploads get MIME from the file name.
 - Security fixes always get a test that performs the attack.
 
@@ -419,10 +426,10 @@ browser redirect → card data never touches our server.
 
 | Need | Read |
 |---|---|
-| Why a choice was made | `docs/decisions.md` (D1–D31) |
+| Why a choice was made | `docs/decisions.md` (D1–D32) |
 | Setup / troubleshooting | `docs/01-getting-started.md` |
 | Request path, folder map | `docs/02-architecture.md` |
-| Sessions, CSRF, roles, policies | `docs/03-authentication.md` |
+| Sessions, mobile tokens, CSRF, roles, policies | `docs/03-authentication.md` |
 | Schema, constraints, money, locking | `docs/04-database.md` |
 | Booking, pricing, wallet, card flow | `docs/05-bookings-and-payments.md` |
 | Security fixes and proofs | `docs/06-security.md` |

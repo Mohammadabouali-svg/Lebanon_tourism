@@ -10,15 +10,19 @@ use Symfony\Component\HttpFoundation\Response;
 /*
 | Login already refuses suspended accounts, but a user might be suspended
 | while logged in. This middleware runs on every authenticated request and
-| ends such sessions immediately instead of waiting for them to expire.
+| ends such logins immediately instead of waiting for them to expire.
 */
 class EnsureAccountIsActive
 {
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()?->isSuspended()) {
-            Auth::guard('web')->logout();
-            $request->session()->invalidate();
+            // A phone sends a token and has no session to end (D32). Asking for
+            // one would throw, and the user would see a 500 instead of the 403.
+            if ($request->hasSession()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+            }
 
             abort(403, 'This account has been suspended.');
         }

@@ -67,6 +67,10 @@ JavaScript at all. Details in [03-authentication.md](03-authentication.md).
 **Consequence.** The browser must reach the API on the same site as the SPA.
 That is the next decision.
 
+**Update (D32).** This still holds for the web app. The mobile app is not a
+browser: it uses a token, kept in the phone's secure storage and issued by
+separate endpoints that the web app never calls.
+
 ## D5. One origin: the browser only ever talks to one host
 
 **Decision.** In development the Vite server proxies `/api`, `/sanctum` and
@@ -1094,3 +1098,47 @@ limits (docs/09 "Scaling").
   against an old schema, and a failed migration would not stop them.
 - *Redis for sessions and cache now:* nothing measured shows Postgres is
   the bottleneck yet (D28); a dependency added on a guess.
+
+## D32. Mobile app login: expiring Sanctum tokens, on separate endpoints
+
+**Context.** A mobile app for travelers will use this API. D4 chose session
+cookies because a token in `localStorage` can be read by any script on the
+page. An app has no such page, and has secure storage for a token; cookies
+and CSRF tokens would only be browser machinery to imitate. Sanctum, already
+installed, supports both, so no dependency is needed.
+
+**Decision.**
+- `POST /api/mobile/login`, `/register` and `/logout` issue and delete
+  Sanctum bearer tokens. The web endpoints are unchanged and never return a
+  token.
+- A token lives 30 days from login and use does not extend it.
+- Travelers only: operators and admins get 422 `mobile_travelers_only`, after
+  the password check, so the answer reveals no roles to strangers.
+- Both logins share the lockout counter and the error message.
+- `LoginRevoker` ends sessions and tokens together. Password change keeps
+  only the login that made it; password reset and suspension end them all.
+
+**Consequences.**
+- Mobile requests have no session. Code shared by both clients checks
+  `$request->hasSession()` before using it; without that check a suspended
+  app user and a password change in the app got a 500.
+- Travelers log in again on the phone once a month. For the app, 401 always
+  means "show the login screen".
+- A suspended app user normally sees 401 (the token is gone), not the 403 of
+  the `active` middleware, and must log in again after an unsuspend.
+- Sanctum updates `last_used_at` on token requests: a small extra write.
+- A new feature that ends logins must go through `LoginRevoker`.
+
+**Rejected.**
+- *Returning a token from `/api/login`:* JavaScript in the web page could
+  then read it, which is what D4 prevents.
+- *Session cookies in the app:* the app would have to fake an `Origin`, store
+  cookies and fetch CSRF tokens, for no gain in safety.
+- *JWT:* a new dependency, and a JWT cannot be revoked without a server-side
+  list, which is what the tokens table already is.
+- *Extending the lifetime on every use:* a stolen token would live as long as
+  the thief keeps using it.
+- *7 days:* safer, but a weekly login is a lot for an app opened now and then;
+  password change and reset already end a stolen login at once.
+- *Keeping tokens on suspension* and relying on the 403: the old tokens would
+  work again after an unsuspend.

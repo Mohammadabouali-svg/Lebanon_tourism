@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Api\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\Auth\MobileAuthController;
 use App\Http\Controllers\Api\Auth\PasswordResetController;
 use App\Http\Controllers\Api\Auth\RegistrationController;
 use App\Http\Controllers\Api\Auth\SessionController;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\Route;
 | Access rules are attached to GROUPS of routes, so a new endpoint added to
 | a group automatically gets that group's protection:
 |
-|   auth:sanctum    → must be logged in (session cookie)
+|   auth:sanctum    → must be logged in (session cookie, or mobile token)
 |   active          → account not suspended
 |   verified        → e-mail address confirmed
 |   role:xxx        → must have that role
@@ -47,6 +48,9 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('register', [RegistrationController::class, 'traveler']);
     Route::post('register/operator', [RegistrationController::class, 'operator']);
     Route::post('login', [SessionController::class, 'store']);
+    // The mobile app gets a token instead of a session cookie (D32).
+    Route::post('mobile/register', [MobileAuthController::class, 'register']);
+    Route::post('mobile/login', [MobileAuthController::class, 'login']);
     Route::post('forgot-password', [PasswordResetController::class, 'sendLink']);
     Route::post('reset-password', [PasswordResetController::class, 'reset']);
 });
@@ -76,6 +80,7 @@ Route::post('webhooks/stripe', StripeWebhookController::class)->middleware('thro
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('logout', [SessionController::class, 'destroy']);
+    Route::post('mobile/logout', [MobileAuthController::class, 'logout']);
     Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
         ->middleware('throttle:6,1');
 
