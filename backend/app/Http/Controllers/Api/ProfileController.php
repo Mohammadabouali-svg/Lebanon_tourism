@@ -7,10 +7,12 @@ use App\Http\Requests\UpdatePasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Resources\WalletTransactionResource;
+use App\Services\LoginRevoker;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class ProfileController extends Controller
 {
@@ -28,16 +30,23 @@ class ProfileController extends Controller
         return UserResource::make($user->load('operatorProfile', 'wallet'));
     }
 
-    public function updatePassword(UpdatePasswordRequest $request): Response
+    public function updatePassword(UpdatePasswordRequest $request, LoginRevoker $logins): Response
     {
         $user = $request->user();
-        $user->update(['password' => $request->validated('password')]);
+        $token = $user->currentAccessToken();
 
-        // Sign out every *other* browser where this account is logged in.
-        DB::table('sessions')
-            ->where('user_id', $user->id)
-            ->where('id', '!=', $request->session()->getId())
-            ->delete();
+        // Sign out every *other* browser and phone where this account is
+        // logged in. This request came from a browser (session) or from the
+        // mobile app (token); that one login is kept (D32). One transaction,
+        // so the password never changes while an old login survives.
+        DB::transaction(function () use ($request, $logins, $user, $token): void {
+            $user->update(['password' => $request->validated('password')]);
+            $logins->revokeOthers(
+                $user,
+                currentSessionId: $request->hasSession() ? $request->session()->getId() : null,
+                currentTokenId: $token instanceof PersonalAccessToken ? $token->id : null,
+            );
+        });
 
         return response()->noContent();
     }

@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Schedule;
 // Remove expired password reset tokens.
 Schedule::command('auth:clear-resets')->everyFifteenMinutes();
 
+// Remove mobile login tokens that expired over a day ago (D32). Expired tokens
+// are refused anyway; this only keeps the table small.
+Schedule::command('sanctum:prune-expired', ['--hours' => 24])->daily();
+
 // Release the spots of card bookings stuck in `pending` for over 15 minutes
 // (Exercise 5). Every minute, so spots are held at most ~16 minutes.
 // withoutOverlapping(): if one run is slow, the next one is skipped instead of

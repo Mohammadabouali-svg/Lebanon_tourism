@@ -48,9 +48,13 @@ return [
     | considered expired. This will override any values set in the token's
     | "expires_at" attribute, but first-party sessions are not affected.
     |
+    | 30 days, counted from login (D32). Using a token does not extend it, so
+    | a stolen token dies too. Lowering this value also shortens the life of
+    | tokens that were already issued.
+    |
     */
 
-    'expiration' => null,
+    'expiration' => 60 * 24 * 30,
 
     /*
     |--------------------------------------------------------------------------

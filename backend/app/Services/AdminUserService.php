@@ -36,6 +36,7 @@ final class AdminUserService
     public function __construct(
         private readonly AuditLog $audit,
         private readonly WalletService $wallets,
+        private readonly LoginRevoker $logins,
     ) {}
 
     /*
@@ -79,8 +80,9 @@ final class AdminUserService
             }
 
             $locked->forceFill(['suspended_at' => now()])->save();
-            // End their sessions right away (see also EnsureAccountIsActive).
-            DB::table('sessions')->where('user_id', $locked->id)->delete();
+            // End their logins right away (see also EnsureAccountIsActive). Tokens
+            // too: a kept token would work again after an unsuspend (D32).
+            $this->logins->revokeAll($locked);
 
             $this->audit->record($actor, AuditAction::UserSuspended, $locked);
 

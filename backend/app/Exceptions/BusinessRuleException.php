@@ -131,6 +131,12 @@ class BusinessRuleException extends RuntimeException implements ShouldntReport
         return new self('You cannot suspend your own account.', 'cannot_suspend_self');
     }
 
+    /** Operators and admins use the web app; only travelers get a mobile token (D32). */
+    public static function mobileTravelersOnly(): self
+    {
+        return new self('The mobile app is for travelers. Please use the website for this account.', 'mobile_travelers_only');
+    }
+
     public function render(): JsonResponse
     {
         return response()->json([
