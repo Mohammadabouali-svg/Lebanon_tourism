@@ -6,7 +6,7 @@ Two different questions:
   password reset)
 - **Authorization**: *what may you do?* (roles, ownership, policies)
 
-## Sessions, not tokens
+## The web: sessions, not tokens
 
 When you log in, Laravel stores your user id in a **session** (a row in the
 `sessions` table) and sends the browser a cookie with the session id. The
@@ -25,6 +25,9 @@ sent in an `Authorization` header. It is simpler to reason about across
 domains, but any script running on the page can read `localStorage`. For a
 first-party SPA on the same site as its API, cookies are the safer default.
 Laravel Sanctum's documentation recommends exactly this setup.
+
+The mobile app is a different client with different risks, and it does use a
+token: see [Mobile app: tokens](#mobile-app-tokens).
 
 ## CSRF: the weakness of cookies, and the fix
 
@@ -58,6 +61,67 @@ Defences here:
 - On success the session id is **regenerated**. That defeats *session
   fixation*, where an attacker gets a victim to use a session id the attacker
   already knows.
+
+## Mobile app: tokens
+
+The mobile app logs in to the same API with a **Sanctum bearer token**
+(decision D32). The reasons for cookies above are about browsers, and an app
+is not one:
+
+- No web page's script runs inside it. It keeps the token in the phone's
+  secure storage (Keychain / Keystore), not in `localStorage`.
+- Nothing attaches the token to a request automatically. The app adds
+  `Authorization: Bearer <token>` itself, so there is no CSRF to defend
+  against.
+
+| Endpoint | Body | Answer |
+|---|---|---|
+| `POST /api/mobile/login` | `email`, `password`, `device_name` | 200 `{ "data": { "token", "user" } }` |
+| `POST /api/mobile/register` | the traveler sign-up fields + `device_name` | 201, same shape |
+| `POST /api/mobile/logout` | none (token in the header) | 204; ends this device's login only |
+
+Every other endpoint is shared with the web app: `auth:sanctum` accepts a
+session cookie or a token, and the checks after it (`active`, `verified`,
+`role:traveler`, policies) are the same.
+
+**How the API tells them apart.** Sanctum starts a session only when the
+`Origin` or `Referer` header names our web app (`SANCTUM_STATEFUL_DOMAINS`).
+The mobile app sends neither, so its requests have **no session at all**, and
+`$request->session()` throws. Code that both clients can reach must ask
+`$request->hasSession()` first. `EnsureAccountIsActive` is an example.
+
+**Login rules.**
+[`MobileLoginRequest`](../backend/app/Http/Requests/Auth/MobileLoginRequest.php)
+extends `LoginRequest` and replaces only the step that would start a session.
+The error message and the lockout counter (per e-mail + IP) are therefore
+shared: failures on the web and in the app add up, so switching between them
+gives an attacker no extra guesses.
+
+**Travelers only.** An operator or admin gets 422 `mobile_travelers_only`:
+the app has no screens for them, and a stolen admin token would do the most
+damage. The check comes after the password check, so a stranger cannot use it
+to learn an account's role.
+
+**Storage and lifetime.** The `personal_access_tokens` table holds only a hash
+of each token, so a leaked database contains no usable logins. A token works
+for **30 days from login** (`expiration` in
+[`config/sanctum.php`](../backend/config/sanctum.php)). Using it does not
+extend that, so a stolen token dies too. Afterwards the API answers 401 and
+the app shows its login screen. A daily job deletes expired rows.
+
+**Ending logins.** An account can be logged in through sessions and tokens at
+once, so whatever ends logins must end both kinds.
+[`LoginRevoker`](../backend/app/Services/LoginRevoker.php) is the one place
+that does:
+
+| Event | What ends |
+|---|---|
+| Password change | every login except the one making the change |
+| Password reset | every login |
+| Suspension by an admin | every login; unsuspending does not bring them back |
+
+The `active` middleware stays as a second barrier: if a suspended user still
+had a token, the answer would be 403.
 
 ## E-mail verification
 
@@ -124,7 +188,8 @@ Built on Laravel's password broker, see
 The class comment compares it line by line with the original implementation.
 In short: a 64-character random token, stored hashed, valid 60 minutes, single
 use, throttled. Asking for a link gives the same answer whether or not the
-account exists. A successful reset logs the account out of every device.
+account exists. A successful reset logs the account out of every device,
+browsers and phones alike.
 
 ## Roles
 

@@ -66,6 +66,9 @@ trimming strings, converting `""` to `null`.
 the request comes from the SPA's origin, so the session cookie is decrypted,
 the session is started and the `X-XSRF-TOKEN` header is checked against it.
 A forged request from another website fails here with **419**.
+The mobile app sends no such origin, so this step is skipped for it: no
+session, no CSRF check, and `auth:sanctum` reads its bearer token instead
+([03-authentication.md](03-authentication.md#mobile-app-tokens)).
 
 **4. Route middleware**, in the order defined by the group in
 `routes/api.php`:
